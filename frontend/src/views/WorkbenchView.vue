@@ -47,7 +47,11 @@
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
-          <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
+          <td
+            v-for="column in meta.fields"
+            :key="column"
+            :class="{ 'cell-multiline': isMultiline(column) }"
+          >{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
@@ -56,9 +60,14 @@
               class="link"
               type="button"
               :data-testid="`action-${row.id}-${action}`"
+              :disabled="!actionAllowed(action, row)"
+              :title="actionAllowed(action, row) ? action : '当前状态不可执行该操作'"
               @click="runAction(action, row)"
             >
               {{ action }}
+            </button>
+            <button class="link" type="button" :data-testid="`detail-${row.id}`" @click="openDetail(row)">
+              详情
             </button>
           </td>
         </tr>
@@ -73,10 +82,23 @@
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
         <h3>登记{{ meta.entity }}</h3>
-        <label v-for="field in meta.fields" :key="field" class="create-field">
+        <label v-for="field in formFields" :key="field" class="create-field">
           <span>{{ field }}</span>
-          <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
+          <textarea
+            v-if="isMultiline(field)"
+            v-model="createValues[field]"
+            :data-testid="`create-${field}`"
+            rows="4"
+            :required="isRequired(field)"
+          ></textarea>
+          <input
+            v-else
+            v-model="createValues[field]"
+            :data-testid="`create-${field}`"
+            :required="isRequired(field)"
+          />
         </label>
+        <p v-if="multilineHint" class="field-hint">{{ multilineHint }}</p>
         <div class="page-actions">
           <button class="btn" type="button" @click="showCreate = false">取消</button>
           <button class="btn primary" data-testid="submit-create" type="submit" :disabled="creating">
@@ -84,6 +106,25 @@
           </button>
         </div>
       </form>
+    </div>
+
+    <div v-if="detailRow" class="modal-backdrop" data-testid="detail-modal">
+      <div class="modal">
+        <h3>{{ meta.name }}详情</h3>
+        <dl class="detail-grid">
+          <template v-for="column in meta.fields" :key="column">
+            <dt>{{ column }}</dt>
+            <dd :class="{ 'cell-multiline': isMultiline(column) }">{{ detailRow[column] ?? '—' }}</dd>
+          </template>
+          <dt>当前状态</dt>
+          <dd>{{ detailRow.status }}</dd>
+        </dl>
+        <div class="page-actions">
+          <button class="btn primary" type="button" data-testid="close-detail" @click="detailRow = null">
+            关闭
+          </button>
+        </div>
+      </div>
     </div>
 
     <footer class="page-foot">
@@ -115,20 +156,49 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
-const stats = computed(() => [
-  { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
-  {
-    label: meta.metrics[2],
-    value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
-  },
-])
+const detailRow = ref<EntryRow | null>(null)
+const multilineFields = meta.multilineFields ?? []
+const formFields = meta.createFields ?? meta.fields
+const multilineHint = multilineFields.includes('故障判定规则')
+  ? '判定规则每行一条，格式：故障类别=关键词1,关键词2，例如：轴承故障=振动异常,啸叫'
+  : ''
+const stats = computed(() =>
+  meta.metrics.map((label, index) => ({
+    label,
+    value: countMetric(index),
+  })),
+)
 const statusSummary = computed(() =>
   meta.statuses.map((status) => ({
     status,
     count: rows.value.filter((row) => String(row.status) === status).length,
   })),
 )
+
+function countMetric(index: number): number {
+  const predicate = meta.metricPredicates?.[index]
+  if (predicate) return rows.value.filter(predicate).length
+  const status = meta.statuses[index] ?? meta.statuses[meta.statuses.length - 1]
+  return rows.value.filter((row) => String(row.status) === status).length
+}
+
+function isMultiline(field: string): boolean {
+  return multilineFields.includes(field)
+}
+
+function isRequired(field: string): boolean {
+  const required = meta.requiredFields ?? meta.fields.slice(0, 3)
+  return required.includes(field)
+}
+
+function actionAllowed(action: string, row: EntryRow): boolean {
+  const guard = meta.actionGuards?.[action]
+  return guard ? guard(row) : true
+}
+
+function openDetail(row: EntryRow) {
+  detailRow.value = row
+}
 
 function resetFilters() {
   filters.value = {}
@@ -145,7 +215,7 @@ async function exportRows() {
 }
 
 function openCreate() {
-  createValues.value = Object.fromEntries(meta.fields.map((field) => [field, '']))
+  createValues.value = Object.fromEntries(formFields.map((field) => [field, '']))
   errorMessage.value = ''
   showCreate.value = true
 }

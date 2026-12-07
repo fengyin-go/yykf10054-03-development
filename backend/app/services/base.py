@@ -6,6 +6,10 @@ from typing import Any
 from app.store import store
 
 
+class DomainError(Exception):
+    """领域规则不满足时抛出，路由层统一转成 ok=False 的动作回执。"""
+
+
 class BaseModuleService:
     MODULE = ""
     ENTITY = ""
@@ -55,6 +59,7 @@ class BaseModuleService:
         ]
         if missing:
             return None, missing
+        self.validate_create(values)
         rows = store.rows(self.MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
         entry.update({field: values.get(field) for field in self.LIST_FIELDS})
@@ -112,3 +117,6 @@ class BaseModuleService:
 
     def after_action(self, entry, action):
         pass
+
+    def validate_create(self, values: dict[str, Any]) -> None:
+        """登记前的跨模块领域校验；不满足时抛出 DomainError。默认无附加规则。"""

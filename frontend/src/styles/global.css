@@ -197,6 +197,46 @@ h2 {
   text-align: left;
   white-space: nowrap;
 }
+.row-actions .link:disabled {
+  color: #9aa7a0;
+  cursor: not-allowed;
+}
+.cell-multiline {
+  white-space: pre-line;
+  min-width: 16em;
+  line-height: 1.5;
+}
+.field-hint {
+  font-size: 12px;
+  color: var(--muted);
+  background: #f2f5f0;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.create-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #9eafa4;
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+  resize: vertical;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: 10em 1fr;
+  gap: 6px 12px;
+  margin: 0 0 16px;
+}
+.detail-grid dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.detail-grid dd {
+  margin: 0;
+  font-size: 13px;
+  word-break: break-word;
+}
 :focus-visible {
   outline: 3px solid #ab6e29;
   outline-offset: 3px;
